@@ -1,0 +1,28 @@
+<!DOCTYPE html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Invoice desk</title>
+<style>*{box-sizing:border-box}body{margin:0;background:#f3f5f2;color:#20342f;font:16px/1.55 system-ui}header{background:#153c36;color:white;padding:18px 6vw;font-weight:650}main{max-width:1090px;margin:auto;padding:42px 22px}h1{font:48px Georgia;margin:0}h2{font:27px Georgia;margin-top:0}section,aside{background:white;border:1px solid #cbd6ce;border-radius:12px;padding:24px;margin-top:20px}button{background:#175246;color:white;padding:11px 17px;border:0;border-radius:6px;cursor:pointer}button:disabled{opacity:.5}input{max-width:100%;padding:8px}#grid{display:grid;grid-template-columns:1.2fr 1fr;gap:16px}pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:13px}td,th{padding:6px;border-bottom:1px solid #ddd;text-align:left}dl{display:grid;grid-template-columns:1fr 1fr}dd{margin:0;font-weight:650}li{color:#82430b}@media(max-width:740px){#grid{display:block}}</style>
+<header>Council accounts &nbsp; / &nbsp; Invoice desk</header><main><h1>Review an invoice</h1><p>Read the document, reconcile its totals and check for repeat invoices.</p>
+<section><form><label><strong>Invoice file</strong> <input type="file" accept=".pdf,.png,.jpg,.jpeg" required></label> <button>Read invoice</button></form><small>PDF, PNG or JPEG · 5 MB · Up to 4 PDF pages</small><div role="status" id="status"></div></section>
+<div id="result" hidden><div id="grid"><section><h2 id="decision"></h2><ul id="issues"></ul><dl id="fields"></dl><table><thead><tr><th>Item</th><th>Qty</th><th>Price</th><th>Amount</th></tr></thead><tbody></tbody></table><p>Compare every field with the original invoice before recording your review.</p><button id="record">Record checked invoice</button></section><aside><h2>Source text</h2><pre></pre></aside></div></div></main>
+<script type="module">
+import {review} from './review.js';
+const el=s=>document.querySelector(s);
+const add=(p,tag,t)=>{const n=document.createElement(tag);n.textContent=t;p.append(n);return n};
+let current;
+function history(){return JSON.parse(localStorage.getItem('invoice-reviewed')||'[]')}
+el('form').onsubmit=async e=>{
+ e.preventDefault();el('#result').hidden=true;el('form button').disabled=true;
+ try{
+ const file=el('input').files[0];if(file.size>5242880)throw Error('Choose a file under 5 MB.');
+ el('#status').textContent='Reading document…';const data=new FormData();data.append('file',file);
+ const res=await fetch('/api/read',{method:'POST',body:data});if(!res.ok)throw Error(res.status===422?await res.text():'Upload failed. Try again.');
+ const text=await res.text();current=review(text,history());
+ el('pre').textContent=text;el('#fields').replaceChildren();el('#issues').replaceChildren();el('tbody').replaceChildren();
+ const {vendor,number,issued,due,amounts,items,issues}=current;
+ for(const [i,value] of [vendor,number,issued,due,...amounts].entries()){add(el('dl'),'dt',['Vendor','Invoice number','Invoice date','Due date','Subtotal','Tax','Total'][i]);add(el('dl'),'dd',value||'Needs review')}
+ for(const item of items){const row=add(el('tbody'),'tr','');Object.values(item).forEach(v=>add(row,'td',v))}
+ issues.forEach(v=>add(el('#issues'),'li',v));el('#decision').textContent=issues.length?'Needs investigation':'Checks passed · verify source';
+ el('#record').disabled=!!issues.length;el('#result').hidden=false;el('#status').textContent=file.name;
+ }catch(err){el('#status').textContent=err.message}finally{el('form button').disabled=false}
+};
+el('#record').onclick=()=>{localStorage.setItem('invoice-reviewed',JSON.stringify([...new Set([...history(),current.key])]));el('#record').disabled=true;el('#status').textContent='Review recorded in this browser.'};
+</script></html>
